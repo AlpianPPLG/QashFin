@@ -1,0 +1,229 @@
+// QashFin Database Schema
+// Version: 1.0
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// MODELS
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String    @db.VarChar(100)
+  password      String    @db.VarChar(255)
+  monthlyIncome Int       @default(0) @map("monthly_income")
+  savingsTarget Int       @default(10) @map("savings_target")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  // Relations
+  transactions          Transaction[]
+  budgets               Budget[]
+  savingsMode           SavingsMode?
+  recurringTransactions RecurringTransaction[]
+  financialGoals        FinancialGoal[]
+  notifications         Notification[]
+  sessions              Session[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Category {
+  id          String          @id @default(cuid())
+  name        String          @db.VarChar(100)
+  type        TransactionType
+  icon        String          @default("📦") @db.VarChar(10)
+  color       String          @default("#6b7280") @db.VarChar(7)
+  isEssential Boolean         @default(false) @map("is_essential")
+  isDefault   Boolean         @default(false) @map("is_default")
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  // Relations
+  transactions          Transaction[]
+  budgets               Budget[]
+  recurringTransactions RecurringTransaction[]
+
+  @@unique([name, type])
+  @@index([type])
+  @@map("categories")
+}
+
+model Transaction {
+  id             String          @id @default(cuid())
+  userId         String          @map("user_id")
+  categoryId     String          @map("category_id")
+  amount         Int
+  type           TransactionType
+  description    String?         @db.VarChar(255)
+  date           DateTime        @db.Date
+  isNonEssential Boolean         @default(false) @map("is_non_essential")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  // Relations
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([date])
+  @@index([categoryId])
+  @@index([userId, date])
+  @@index([userId, type, date])
+  @@map("transactions")
+}
+
+model Budget {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  categoryId String   @map("category_id")
+  amount     Int
+  spent      Int      @default(0)
+  period     DateTime @db.Date
+  warningAt  Int      @default(80) @map("warning_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, categoryId, period])
+  @@index([userId])
+  @@index([period])
+  @@map("budgets")
+}
+
+model SavingsMode {
+  id             String    @id @default(cuid())
+  userId         String    @unique @map("user_id")
+  isActive       Boolean   @default(false) @map("is_active")
+  activatedAt    DateTime? @map("activated_at")
+  threshold      Int       @default(500000)
+  dailyAllowance Int       @default(0) @map("daily_allowance")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("savings_modes")
+}
+
+model RecurringTransaction {
+  id          String              @id @default(cuid())
+  userId      String              @map("user_id")
+  categoryId  String              @map("category_id")
+  name        String              @db.VarChar(100)
+  amount      Int
+  type        TransactionType
+  frequency   RecurringFrequency
+  startDate   DateTime            @db.Date @map("start_date")
+  endDate     DateTime?           @db.Date @map("end_date")
+  nextDueDate DateTime            @db.Date @map("next_due_date")
+  isActive    Boolean             @default(true) @map("is_active")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+
+  // Relations
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([nextDueDate])
+  @@map("recurring_transactions")
+}
+
+model FinancialGoal {
+  id            String    @id @default(cuid())
+  userId        String    @map("user_id")
+  name          String    @db.VarChar(100)
+  targetAmount  Int       @map("target_amount")
+  currentAmount Int       @default(0) @map("current_amount")
+  deadline      DateTime? @db.Date
+  icon          String    @default("🎯") @db.VarChar(10)
+  color         String    @default("#10b981") @db.VarChar(7)
+  isCompleted   Boolean   @default(false) @map("is_completed")
+  completedAt   DateTime? @map("completed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("financial_goals")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  title     String           @db.VarChar(100)
+  message   String           @db.VarChar(500)
+  data      Json?
+  isRead    Boolean          @default(false) @map("is_read")
+  readAt    DateTime?        @map("read_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  refreshToken String   @unique @map("refresh_token") @db.VarChar(500)
+  userAgent    String?  @db.VarChar(255) @map("user_agent")
+  ipAddress    String?  @db.VarChar(45) @map("ip_address")
+  expiresAt    DateTime @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum RecurringFrequency {
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum NotificationType {
+  BUDGET_WARNING
+  BUDGET_EXCEEDED
+  SAVINGS_MODE_REMINDER
+  GOAL_PROGRESS
+  GOAL_COMPLETED
+  RECURRING_DUE
+  SYSTEM
+}
